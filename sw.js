@@ -1,6 +1,6 @@
 importScripts("./program.js");
 
-const cacheName = "df-training-v22";
+const cacheName = "df-training-v23";
 const shell = ["./", "./index.html", "./style.css", "./app.js", "./report.js", "./program.js", "./manifest.webmanifest", "./icon.png", "./hip-thrust.png", "./launch-art.jpg",
   ...Array.from(exercisePosePairs, id => `./pose-${id}.jpg`)];
 self.addEventListener("install", event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting())));
