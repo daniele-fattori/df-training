@@ -699,9 +699,10 @@ const actions = {
   "edit-target":editTarget,
   exercise:b => {view.exercise = b.dataset.id;go("exercise");},
   finish:() => {
-    const count = Object.values(active().entries).flatMap(entry => entry.sets).filter(s => s.done).length;
-    if (!count) {window.alert("Mark at least one set as done before finishing.");return;}
-    if (window.confirm("Save this workout?") && update(d => {d.sessions[view.day].end=Date.now();},false)) go();
+    const session = active();
+    if (!session || session.end) return;
+    if (window.confirm("Finish and save this workout? Unchecked sets will stay unchecked.") &&
+        update(d => {d.sessions[view.day].end=Date.now();},false)) go();
   },
   edit:() => dialog("Edit profile", `
     <label>Name<input name="name" maxlength="60" required value="${escape(data.profile.name)}"></label>
