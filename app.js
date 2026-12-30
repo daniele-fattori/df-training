@@ -286,8 +286,10 @@ function exerciseList() {
     ${routine.exercises.map((x,i) => `<button class="card row left" data-action="exercise" data-id="${x.id}">
       <span><strong>${i+1}. ${x.name}</strong><br><small>${x.sets} sets · ${escape(x.reps)} reps</small></span><span class="${done(x) ? "ok" : ""}">${done(x) ? "✓" : "›"}</span></button>`).join("")}
     ${routine.abs ? '<div class="card"><strong>Abs</strong></div>' : ""}
-    ${session?.manual ? "<p>Marked complete · no sets logged</p>" :
-      session?.end ? `<p>Completed · ${time(Math.round((session.end-session.start)/60000))}</p>` :
+    ${session?.end ? `
+      ${session.manual ? "<p>Marked complete · no sets logged</p>" :
+        `<p>Completed · ${time(Math.round((session.end-session.start)/60000))}</p>`}
+      <button class="wide" data-action="reopen">Reopen workout</button>` :
       session ? '<button class="wide primary" data-action="finish">Finish workout</button>' :
       view.day === dateKey() ? `<button class="wide primary" data-action="start" data-day="${view.day}">Start workout</button>` : ""}`;
 }
@@ -698,11 +700,25 @@ const actions = {
   list:() => go("list"),
   "edit-target":editTarget,
   exercise:b => {view.exercise = b.dataset.id;go("exercise");},
+  reopen:() => {
+    const session = active();
+    if (!session?.end) return;
+    if (update(d => {
+      const current = d.sessions[view.day];
+      current.originalEnd = current.end;
+      current.end = null;
+      current.manual = false;
+    },false)) go("list");
+  },
   finish:() => {
     const session = active();
     if (!session || session.end) return;
     if (window.confirm("Finish and save this workout? Unchecked sets will stay unchecked.") &&
-        update(d => {d.sessions[view.day].end=Date.now();},false)) go();
+        update(d => {
+          const current = d.sessions[view.day];
+          current.end = current.originalEnd ?? Date.now();
+          delete current.originalEnd;
+        },false)) go();
   },
   edit:() => dialog("Edit profile", `
     <label>Name<input name="name" maxlength="60" required value="${escape(data.profile.name)}"></label>
