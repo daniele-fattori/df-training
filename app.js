@@ -307,6 +307,46 @@ function exerciseIllustration(exercise) {
   return "";
 }
 
+function warmupPercent(kg, workingKg) {
+  const weight = Number(String(kg ?? "").trim().replace(",", "."));
+  const reference = Number(String(workingKg ?? "").trim().replace(",", "."));
+  return String(kg ?? "").trim() && weight >= 0 && reference > 0 &&
+    Number.isFinite(weight) && Number.isFinite(reference)
+    ? Math.round(weight / reference * 100) + "%" : "—";
+}
+
+function firstWorkingWeight(entry) {
+  return entry.sets.find(row => {
+    const kg = Number(String(row.kg).trim().replace(",", "."));
+    return Number.isFinite(kg) && kg > 0;
+  })?.kg;
+}
+
+function warmupWeight(percentage, reference) {
+  const ratio = Number(String(percentage ?? "").replace(",", "."));
+  const work = Number(String(reference ?? "").replace(",", "."));
+  if (!Number.isFinite(ratio) || ratio <= 0 || !Number.isFinite(work) || work <= 0) return "";
+  return String(Math.round((ratio / 100) * work * 100) / 100).replace(".", ",");
+}
+
+function warmupLoad(row, reference) {
+  return row.percentage ? warmupWeight(row.percentage,reference) : row.kg;
+}
+
+function seriesTable(rows, type, disabled, previous = []) {
+  const warmup = type === "warmup";
+  return `<div class="table"><small>Set</small><small>${warmup ? "% work" : "Previous"}</small><small>kg</small><small>Reps</small><small>Done</small></div>
+    ${rows.map((row,i) => {
+      const label = `${warmup ? "Warm-up" : "Work"} set ${i+1}`;
+      const comparison = warmup ? warmupPercent(row.kg,previous) :
+        previous?.[i]?.done ? escape((previous[i].kg || "—") + " × " + (previous[i].reps || "—")) : "—";
+      return `<div class="table"><strong>${i+1}</strong>${warmup ? `<input data-series="warmup" data-warmup-percent data-set="${i}" data-field="percentage" inputmode="decimal" aria-label="${label} percentage of work load" placeholder="${comparison}" value="${escape(row.percentage ?? "")}" ${disabled}>` : `<small>${comparison}</small>`}
+        <input data-series="${type}" data-set="${i}" data-field="kg" inputmode="decimal" aria-label="${label} weight" value="${escape(warmup ? warmupLoad(row,previous) : row.kg)}" ${disabled}>
+        <input data-series="${type}" data-set="${i}" data-field="reps" inputmode="numeric" aria-label="${label} reps" value="${escape(row.reps)}" ${disabled}>
+        <input type="checkbox" data-series="${type}" data-set="${i}" data-field="done" aria-label="${label} done" ${row.done ? "checked" : ""} ${disabled}></div>`;
+    }).join("")}`;
+}
+
 function exercise() {
   const session = active();
   const routine = displayedRoutine();
@@ -322,11 +362,14 @@ function exercise() {
     <p class="muted">Rest between sets · ${escape(x.restLabel || rest(x.rest))}</p>
     ${exerciseIllustration(x)}
     ${x.technique ? `<p class="muted">${escape(x.technique)}</p>` : ""}
-    ${current && !session.manual ? `<div class="card"><div class="table"><small>Set</small><small>Previous</small><small>kg</small><small>Reps</small><small>Done</small></div>
-    ${current.sets.map((row,i) => `<div class="table"><strong>${i+1}</strong><small>${prior?.[i]?.done ? escape((prior[i].kg || "—") + " × " + (prior[i].reps || "—")) : "—"}</small>
-      <input data-set="${i}" data-field="kg" inputmode="decimal" aria-label="Set ${i+1} weight" value="${escape(row.kg)}" ${disabled}>
-      <input data-set="${i}" data-field="reps" inputmode="numeric" aria-label="Set ${i+1} reps" value="${escape(row.reps)}" ${disabled}>
-      <input type="checkbox" data-set="${i}" data-field="done" aria-label="Set ${i+1} done" ${row.done ? "checked" : ""} ${disabled}></div>`).join("")}</div>
+    ${current && !session.manual ? `
+    ${!session.end || current.warmup?.length ? `<div class="card"><h2>Warm-up sets</h2>
+      <p class="muted">Enter kg or a percentage of the first work-set load.</p>
+      ${current.warmup?.length ? seriesTable(current.warmup,"warmup",disabled,firstWorkingWeight(current)) : ""}
+      ${session.end ? "" : '<button class="wide" data-action="add-warmup">Add warm-up set</button>'}
+      ${!session.end && current.warmup?.length ? '<button class="wide" data-action="remove-warmup">Remove last warm-up set</button>' : ""}
+    </div>` : ""}
+    <div class="card"><h2>Work sets</h2>${seriesTable(current.sets,"work",disabled,prior)}</div>
     <label>Note<textarea data-note rows="2" ${disabled}>${escape(current.note)}</textarea></label>` : ""}
     <button class="wide primary" data-action="list">All exercises</button>`;
 }
@@ -344,7 +387,7 @@ function editTarget() {
   dialog("Edit sets & reps", `
     <label>Sets<input name="sets" type="number" min="1" max="30" step="1" value="${x.sets}" required></label>
     <label>Target reps<input name="reps" maxlength="32" value="${escape(x.reps)}" placeholder="12–15" required></label>
-    <p class="muted">Applies to this workout and future sessions of the same workout.</p>`,
+    ${active() ? '<label>Apply to<select name="scope"><option value="plan">This workout and future workouts</option><option value="session">This workout only</option></select></label>' : '<p class="muted">Applies to future sessions of this workout.</p>'}`,
     form => {
       const sets = Number(form.get("sets"));
       const reps = String(form.get("reps")).trim();
@@ -357,9 +400,11 @@ function editTarget() {
         return false;
       }
       return update(d => {
-        d.exerciseTargets ??= {};
-        d.exerciseTargets[id] ??= {};
-        d.exerciseTargets[id][exerciseId] = {sets, reps};
+        if (!entry || form.get("scope") !== "session") {
+          d.exerciseTargets ??= {};
+          d.exerciseTargets[id] ??= {};
+          d.exerciseTargets[id][exerciseId] = {sets, reps};
+        }
         const current = d.sessions[day]?.entries[exerciseId];
         if (!current) return;
         current.targetReps = reps;
@@ -407,9 +452,16 @@ function trainingReport() {
         if (!row.done && !row.kg && !row.reps) return "";
         return `Serie ${i+1}: ${row.kg || "—"} kg × ${row.reps || "—"} rip.${row.done ? " ✓" : " (senza spunta)"}`;
       }).filter(Boolean);
-      if (!sets.length && !entry.note?.trim()) continue;
+      const warmup = (entry.warmup ?? []).flatMap((row,i) => {
+        if (!row.done && !row.kg && !row.reps && !row.percentage) return [];
+        const reference = firstWorkingWeight(entry);
+        const load = warmupLoad(row,reference);
+        const percent = row.percentage ? row.percentage + "%" : warmupPercent(load,reference);
+        return [[`Avvicinamento ${i+1}: ${load || "—"} kg × ${row.reps || "—"} rip.${percent === "—" ? "" : " · " + percent + " del carico allenante"}${row.done ? " ✓" : " (senza spunta)"}`]];
+      });
+      if (!sets.length && !warmup.length && !entry.note?.trim()) continue;
       recorded = true;
-      lines.push([x.name, 3], ...sets.map(value => [value]));
+      lines.push([x.name, 3], ...warmup, ...sets.map(value => [value]));
       if (entry.note?.trim()) lines.push(["Note: " + entry.note]);
     }
     if (!recorded) lines.push(["Nessuna serie o nota registrata."]);
@@ -633,6 +685,21 @@ const actions = {
   },
   list:() => go("list"),
   "edit-target":editTarget,
+  "add-warmup":() => {
+    const session = active();
+    if (!session || session.end || !session.entries[view.exercise]) return;
+    update(d => {
+      const entry = d.sessions[view.day].entries[view.exercise];
+      (entry.warmup ??= []).push(blankSet());
+    });
+  },
+  "remove-warmup":() => {
+    const session = active();
+    const row = session?.entries[view.exercise]?.warmup?.at(-1);
+    if (!row || session.end) return;
+    if ((row.done || row.kg || row.reps || row.percentage) && !window.confirm("Remove the last warm-up set?")) return;
+    update(d => {d.sessions[view.day].entries[view.exercise].warmup.pop();});
+  },
   exercise:b => {view.exercise = b.dataset.id;go("exercise");},
   finish:() => {
     const count = Object.values(active().entries).flatMap(entry => entry.sets).filter(s => s.done).length;
@@ -687,7 +754,25 @@ screen.addEventListener("input", event => {
   if (input.hasAttribute("data-note")) update(d => { d.sessions[view.day].entries[view.exercise].note=input.value; },false);
   if (input.dataset.field) {
     const value = input.type === "checkbox" ? input.checked : input.value;
-    if (!update(d => {d.sessions[view.day].entries[view.exercise].sets[Number(input.dataset.set)][input.dataset.field]=value;},false)) render();
+    const type = input.dataset.series === "warmup" ? "warmup" : "sets";
+    if (!update(d => {
+      const row = d.sessions[view.day].entries[view.exercise][type][Number(input.dataset.set)];
+      row[input.dataset.field] = value;
+      if (type === "warmup" && input.dataset.field === "kg") row.percentage = "";
+      if (type === "warmup" && input.dataset.field === "percentage" && value) row.kg = "";
+    },false)) {
+      render();
+      return;
+    }
+    const entry = active().entries[view.exercise];
+    const reference = firstWorkingWeight(entry);
+    screen.querySelectorAll("[data-warmup-percent]").forEach((field,i) => {
+      const row = entry.warmup[i];
+      field.placeholder = warmupPercent(row.kg,reference);
+      if (field !== input) field.value = row.percentage ?? "";
+      const kg = screen.querySelector(`[data-series="warmup"][data-set="${i}"][data-field="kg"]`);
+      if (kg && kg !== input) kg.value = warmupLoad(row,reference);
+    });
   }
 });
 function dropTarget(x, y, day) {
