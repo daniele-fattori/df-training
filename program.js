@@ -20,14 +20,14 @@ const program = Object.fromEntries([
     ["romanian-deadlift", "Stacco rumeno", 3, "6–10", 180, "2–3 min"],
     ["bulgarian-split-squat", "Affondi bulgari", 2, "8–10 per lato", 120],
     ["hip-abductor", "Abductor machine", 2, "10–15", 90],
-    ["calf-machine", "Calf machine", 3, "8–12", 90]
+    ["calf-machine", "Calf machine", 4, "12–15", 90]
   ]],
   ["legs-b", "Legs B", "Lower body", "#f087ab", [
     ["horizontal-leg-press", "Pressa orizzontale", 3, "6–10", 180, "2–3 min"],
     ["seated-leg-curl", "Leg curl seduto", 3, "8–12", 120],
     ["leg-extension", "Leg extension", 3, "8–12", 120, "90 sec–2 min"],
     ["hip-adductor", "Adductor machine", 2, "10–15", 90],
-    ["calf-machine", "Calf machine", 3, "8–12", 90]
+    ["calf-machine", "Calf machine", 4, "12–15", 90]
   ]],
   ["upper", "Upper Recall", "Upper body", "#ffae6c", [
     ["cable-lateral-raise", "Alzate laterali unilaterali al cavo", 2, "8–12", 120, "60 sec tra i lati"],

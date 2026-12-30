@@ -63,7 +63,7 @@ function adoptProgram(current) {
       current.archivedSessions = {...current.archivedSessions, [yesterday]: current.sessions[yesterday]};
     }
     const timestamp = dateOf(yesterday).getTime();
-    current.sessions[yesterday] = {routine:"push", start:timestamp, end:timestamp, manual:true, entries:entries("push")};
+    current.sessions[yesterday] = {routine:"push", start:timestamp, end:timestamp, manual:true, entries:entries("push", routineById("push"))};
   }
   current.version = 2;
 }
@@ -98,7 +98,25 @@ function routineById(id) {
   return typeof id === "number" ? legacyRoutines[id] : program[id];
 }
 
+function plannedRoutine(id) {
+  const routine = routineById(id);
+  const targets = data.exerciseTargets?.[id];
+  if (!targets) return routine;
+  return {...routine, exercises: routine.exercises.map(x => ({...x, ...targets[x.id]}))};
+}
+
 function sessionRoutine(session) {
+  const routine = savedRoutine(session);
+  return {...routine, exercises: routine.exercises.map(x => {
+    const entry = session.entries[x.id];
+    const originalReps = session.routine === "legs-a" || session.routine === "legs-b"
+      ? x.id === "calf-machine" ? "8–12" : x.reps
+      : x.reps;
+    return entry ? {...x, sets:entry.sets.length, reps:entry.targetReps ?? originalReps} : x;
+  })};
+}
+
+function savedRoutine(session) {
   const routine = routineById(session.routine);
   if (session.routine === "legs-b" && Object.hasOwn(session.entries, "leg-press")) {
     return {...routine, exercises: routine.exercises.map(exercise =>
@@ -165,8 +183,8 @@ function progress() {
 function workoutCard(day, openable = false) {
   const id = schedule(day);
   if (id === null) return `<div class="card rest">☾ Rest Day</div>`;
-  const routine = routineById(id);
   const session = data.sessions[day];
+  const routine = session ? sessionRoutine(session) : plannedRoutine(id);
   const info = `<small>${routine.optional ? "Optional · Upper body" : routine.category || (id % 2 ? "Upper body" : "Lower body")}</small><br><strong>${routine.name}</strong><br><small>${estimate(routine)} min work sets${routine.abs ? " · Abs" : ""}</small>`;
   return `<div class="card workout row" style="--accent:${routine.color || colors[id]}">
     ${openable ? `<button class="workout-open" data-action="preview-workout" data-day="${day}" aria-label="View ${routine.name}">${info}<span aria-hidden="true"> ›</span></button>` : `<div>${info}</div>`}
@@ -196,7 +214,7 @@ function weekBlock(start) {
   const days = seven(start);
   const total = days.reduce((sum, day) => {
     const id = schedule(day);
-    return id === null ? sum : sum + estimate(routineById(id));
+    return id === null ? sum : sum + estimate(data.sessions[day] ? sessionRoutine(data.sessions[day]) : plannedRoutine(id));
   }, 0);
   const week = start < monday(data.start) ? "Before program" : planWeekLabel(start);
   return `<section class="week-block" data-week-start="${start}" aria-label="${label}">
@@ -243,15 +261,16 @@ function today() {
     ${routine?.optional && !session ? `<button class="wide" data-action="skip-optional" data-day="${day}">Skip optional workout</button>` : ""}
     <h2>This week</h2>${progress()}`;
 }
-function entries(routine) {
-  return Object.fromEntries(routineById(routine).exercises.map(x => [x.id,{
-    note:"", sets:Array.from({length:x.sets}, () => ({kg:"", reps:"", done:false}))
+function blankSet() { return {kg:"", reps:"", done:false}; }
+function entries(id, routine = plannedRoutine(id)) {
+  return Object.fromEntries(routine.exercises.map(x => [x.id,{
+    note:"", targetReps:x.reps, sets:Array.from({length:x.sets}, blankSet)
   }]));
 }
 function active() { return data.sessions[view.day]; }
 function displayedRoutine() {
   const session = active();
-  return session ? sessionRoutine(session) : routineById(schedule(view.day));
+  return session ? sessionRoutine(session) : plannedRoutine(schedule(view.day));
 }
 function workoutTiming(routine) {
   const work = estimate(routine);
@@ -265,7 +284,7 @@ function exerciseList() {
   return title(routine.name,"home") + `<h2>Exercises</h2><p class="muted">${session && !session.manual ? routine.exercises.filter(done).length + " of " + routine.exercises.length + " completed" : routine.exercises.length + " exercises"}</p>
     ${workoutTiming(routine)}
     ${routine.exercises.map((x,i) => `<button class="card row left" data-action="exercise" data-id="${x.id}">
-      <span><strong>${i+1}. ${x.name}</strong><br><small>${x.sets} sets · ${x.reps} reps</small></span><span class="${done(x) ? "ok" : ""}">${done(x) ? "✓" : "›"}</span></button>`).join("")}
+      <span><strong>${i+1}. ${x.name}</strong><br><small>${x.sets} sets · ${escape(x.reps)} reps</small></span><span class="${done(x) ? "ok" : ""}">${done(x) ? "✓" : "›"}</span></button>`).join("")}
     ${routine.abs ? '<div class="card"><strong>Abs</strong></div>' : ""}
     ${session?.manual ? "<p>Marked complete · no sets logged</p>" :
       session?.end ? `<p>Completed · ${time(Math.round((session.end-session.start)/60000))}</p>` :
@@ -298,7 +317,8 @@ function exercise() {
     day < view.day && s.end && s.entries[x.id]?.sets.some(row => row.done)).sort(([a],[b]) => b.localeCompare(a))[0]?.[1].entries[x.id].sets;
   const disabled = session?.end ? "disabled" : "";
   return title(routine.name,"list") + `<p>Exercise ${position+1} of ${routine.exercises.length}</p>
-    <div class="card workout"><h2>${x.name}</h2><small>${x.sets} sets · ${x.reps} reps</small></div>
+    <div class="card workout"><h2>${x.name}</h2><small>${x.sets} sets · ${escape(x.reps)} reps</small></div>
+    ${canEditTarget(x.id) ? '<button class="wide" data-action="edit-target">Edit sets &amp; reps</button>' : ""}
     <p class="muted">Rest between sets · ${escape(x.restLabel || rest(x.rest))}</p>
     ${exerciseIllustration(x)}
     ${x.technique ? `<p class="muted">${escape(x.technique)}</p>` : ""}
@@ -311,6 +331,103 @@ function exercise() {
     <button class="wide primary" data-action="list">All exercises</button>`;
 }
 
+function canEditTarget(exerciseId) {
+  const id = schedule(view.day);
+  return !active()?.end && program[id]?.exercises.some(x => x.id === exerciseId);
+}
+
+function editTarget() {
+  const {day, exercise:exerciseId} = view;
+  if (!canEditTarget(exerciseId)) return;
+  const id = schedule(day);
+  const x = displayedRoutine().exercises.find(item => item.id === exerciseId);
+  dialog("Edit sets & reps", `
+    <label>Sets<input name="sets" type="number" min="1" max="30" step="1" value="${x.sets}" required></label>
+    <label>Target reps<input name="reps" maxlength="32" value="${escape(x.reps)}" placeholder="12–15" required></label>
+    <p class="muted">Applies to this workout and future sessions of the same workout.</p>`,
+    form => {
+      const sets = Number(form.get("sets"));
+      const reps = String(form.get("reps")).trim();
+      if (!Number.isInteger(sets) || sets < 1 || sets > 30 || !reps || reps.length > 32) return false;
+      const session = data.sessions[day];
+      if (session?.end || schedule(day) !== id) return false;
+      const entry = session?.entries[exerciseId];
+      if (entry?.sets.slice(sets).some(row => row.done || row.kg || row.reps)) {
+        window.alert("These sets already contain entries. Clear them before reducing the set count.");
+        return false;
+      }
+      return update(d => {
+        d.exerciseTargets ??= {};
+        d.exerciseTargets[id] ??= {};
+        d.exerciseTargets[id][exerciseId] = {sets, reps};
+        const current = d.sessions[day]?.entries[exerciseId];
+        if (!current) return;
+        current.targetReps = reps;
+        current.sets = Array.from({length:sets}, (_,i) => current.sets[i] ?? blankSet());
+      });
+    });
+}
+
+function trainingReport() {
+  const date = day => dateOf(day).toLocaleDateString("it-IT", {day:"numeric", month:"long", year:"numeric"});
+  const lines = [["DF Training", 1], ["Programma e diario degli allenamenti", 2], ["Esportato il " + date(dateKey())]];
+  const days = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+  lines.push(["Programma attuale", 2]);
+  programWeek.forEach((id, i) => {
+    const routine = id ? plannedRoutine(id) : null;
+    lines.push([days[i] + " · " + (routine?.name ?? "Riposo") + (routine?.optional ? " (facoltativo)" : ""), 3]);
+    if (!routine) return;
+    for (const x of routine.exercises) {
+      lines.push([`${x.name} · ${x.sets} × ${x.reps} · recupero ${x.restLabel || rest(x.rest)}`]);
+      if (x.technique) lines.push([x.technique]);
+    }
+    if (routine.abs) lines.push(["Abs · a scelta libera"]);
+  });
+  const sessions = [
+    ...Object.entries(data.sessions).map(([day, session]) => ({day, session, archived:false})),
+    ...Object.entries(data.archivedSessions ?? {}).map(([day, session]) => ({day, session, archived:true}))
+  ].sort((a,b) => a.day.localeCompare(b.day));
+  lines.push(["Storico settimanale", 2]);
+  if (!sessions.length) lines.push(["Nessun allenamento registrato."]);
+  let week;
+  for (const {day, session, archived} of sessions) {
+    const start = monday(day);
+    if (start !== week) {
+      week = start;
+      lines.push([`Settimana dal ${date(start)} al ${date(addDays(start,6))}`, 2]);
+    }
+    const routine = sessionRoutine(session);
+    const status = session.manual ? "segnato come completato" : session.end ? "completato" : "in corso";
+    lines.push([`${date(day)} · ${routine.name} · ${status}${archived ? " · archivio" : ""}`, 3]);
+    let recorded = false;
+    for (const x of routine.exercises) {
+      const entry = session.entries[x.id];
+      if (!entry) continue;
+      const sets = entry.sets.map((row,i) => {
+        if (!row.done && !row.kg && !row.reps) return "";
+        return `Serie ${i+1}: ${row.kg || "—"} kg × ${row.reps || "—"} rip.${row.done ? " ✓" : " (senza spunta)"}`;
+      }).filter(Boolean);
+      if (!sets.length && !entry.note?.trim()) continue;
+      recorded = true;
+      lines.push([x.name, 3], ...sets.map(value => [value]));
+      if (entry.note?.trim()) lines.push(["Note: " + entry.note]);
+    }
+    if (!recorded) lines.push(["Nessuna serie o nota registrata."]);
+  }
+  return reportDocx(lines);
+}
+
+function downloadFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function profile() {
   const {minutes} = summary();
   return title("Profile") + `<div class="card row"><span class="identity">${data.profile.avatar ? `<img class="avatar" alt="" src="${escape(data.profile.avatar)}">` : '<span class="avatar">DF</span>'}<strong>${escape(data.profile.name)}</strong></span><button data-action="edit" aria-label="Edit profile">✎</button></div>
@@ -319,7 +436,7 @@ function profile() {
     <button class="card left" data-action="check">Check ›</button></div>
     <h2>Weekly Targets</h2>${progress()}
     <h2>Preferences</h2><div class="card"><p data-offline-status role="status">${offlineReady ? "Ready for offline use" : "Offline download pending"}</p><p>Apple Watch import <small>· not available in this preview</small></p><button class="wide" data-action="reset">Restart from Week 1</button>
-    <button class="wide" data-action="export">Export backup</button></div>`;
+    <button class="wide" data-action="export-pages">Export for Pages (.docx)</button><button class="wide" data-action="export">Export backup</button></div>`;
 }
 const measurementFields = [
   ["waist","Vita"], ["hips","Fianchi"], ["chest","Torace"],
@@ -515,6 +632,7 @@ const actions = {
     go("list");
   },
   list:() => go("list"),
+  "edit-target":editTarget,
   exercise:b => {view.exercise = b.dataset.id;go("exercise");},
   finish:() => {
     const count = Object.values(active().entries).flatMap(entry => entry.sets).filter(s => s.done).length;
@@ -552,16 +670,8 @@ const actions = {
     if (window.confirm("Restart the counter from Week 1? Your workouts stay in history."))
       update(d => {d.start=dateKey();});
   },
-  export:() => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
-    const link = document.createElement("a");
-    link.href=url;
-    link.download="df-training-"+dateKey()+".json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url),2000);
-  }
+  "export-pages":() => downloadFile(trainingReport(), "DF-Training-programma-" + dateKey() + ".docx"),
+  export:() => downloadFile(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}), "df-training-" + dateKey() + ".json")
 };
 
 document.addEventListener("click", event => {
