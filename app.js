@@ -100,6 +100,13 @@ function routineById(id) {
 
 function sessionRoutine(session) {
   const routine = routineById(session.routine);
+  if (session.routine === "legs-b" && Object.hasOwn(session.entries, "leg-press")) {
+    return {...routine, exercises: routine.exercises.map(exercise =>
+      exercise.id === "horizontal-leg-press"
+        ? {...exercise, id: "leg-press", name: "Pressa 45°"}
+        : exercise
+    )};
+  }
   if (session.routine === "push" && Object.hasOwn(session.entries, "machine-lateral-raise")) {
     return {...routine, exercises: routine.exercises.map(exercise =>
       exercise.id === "dumbbell-lateral-raise"
@@ -315,41 +322,41 @@ function profile() {
     <button class="wide" data-action="export">Export backup</button></div>`;
 }
 const measurementFields = [
-  ["waist","Waist"], ["hips","Hips"], ["chest","Chest"],
-  ["leftArm","Left upper arm"], ["rightArm","Right upper arm"],
-  ["leftThigh","Left thigh"], ["rightThigh","Right thigh"],
-  ["leftCalf","Left calf"], ["rightCalf","Right calf"]
+  ["waist","Vita"], ["hips","Fianchi"], ["chest","Torace"],
+  ["leftArm","Braccio sinistro"], ["rightArm","Braccio destro"],
+  ["leftThigh","Coscia sinistra"], ["rightThigh","Coscia destra"],
+  ["leftCalf","Polpaccio sinistro"], ["rightCalf","Polpaccio destro"]
 ];
 function checkScreen() {
   return title("Check","home") +
     '<button class="card row left" data-action="albums"><strong>Check-in photos</strong><span>›</span></button>' +
-    '<button class="card row left" data-action="measurements"><strong>Measurements</strong><span>›</span></button>';
+    '<button class="card row left" data-action="measurements"><strong>Misurazioni</strong><span>›</span></button>';
 }
 function measurements() {
   const dates = Object.keys(data.measurements).sort().reverse();
-  return title("Measurements","check") +
-    '<button class="wide primary" data-action="add-measurement">Add measurements</button>' +
+  return title("Misurazioni","check") +
+    '<button class="wide primary" data-action="add-measurement">Aggiungi misurazioni</button>' +
     (dates.length ? dates.map(day => `<article class="card">
-      <div class="row"><strong>${format(day,{day:"numeric",month:"short",year:"numeric"})}</strong><button data-action="edit-measurement" data-day="${day}">Edit</button></div>
+      <div class="row"><strong>${dateOf(day).toLocaleDateString("it-IT",{day:"numeric",month:"short",year:"numeric"})}</strong><button data-action="edit-measurement" data-day="${day}">Modifica</button></div>
       <dl class="measurement-list">${measurementFields.filter(([id]) => data.measurements[day][id] != null).map(([id,label]) =>
         `<dt>${label}</dt><dd>${escape(data.measurements[day][id])} cm</dd>`).join("")}</dl></article>`).join("") :
-      '<p class="muted">No measurements yet.</p>');
+      '<p class="muted">Nessuna misurazione registrata.</p>');
 }
 function editMeasurement(existingDay) {
   const day = existingDay || dateKey();
   const values = data.measurements[day] || {};
   const dateField = existingDay
-    ? `<p>${format(day,{day:"numeric",month:"long",year:"numeric"})}</p>`
-    : `<label>Date<input type="date" name="date" value="${day}" required></label>`;
-  dialog(existingDay ? "Edit measurements" : "Add measurements", dateField +
+    ? `<p>${dateOf(day).toLocaleDateString("it-IT",{day:"numeric",month:"long",year:"numeric"})}</p>`
+    : `<label>Data<input type="date" name="date" value="${day}" required></label>`;
+  dialog(existingDay ? "Modifica misurazioni" : "Aggiungi misurazioni", dateField +
     `<div class="grid">${measurementFields.map(([id,label]) =>
       `<label>${label} (cm)<input name="${id}" type="number" min="0.1" max="999" step="0.1" inputmode="decimal" value="${escape(values[id] ?? "")}"></label>`).join("")}</div>`,
     form => {
       const target = existingDay || String(form.get("date"));
       const entered = Object.fromEntries(measurementFields.map(([id]) => [id,form.get(id)]).filter(([,value]) => value !== ""));
-      if (!Object.keys(entered).length) { window.alert("Enter at least one measurement."); return false; }
+      if (!Object.keys(entered).length) { window.alert("Inserisci almeno una misura."); return false; }
       return update(d => { d.measurements[target] = existingDay ? entered : {...d.measurements[target], ...entered}; });
-    });
+    }, {cancel:"Annulla", save:"Salva"});
 }
 
 function albums() {
@@ -392,9 +399,9 @@ function go(page = "") {
     window.scrollTo(0,0);
   }
 }
-function dialog(label, fields, onSubmit) {
+function dialog(label, fields, onSubmit, {cancel = "Cancel", save = "Save"} = {}) {
   const el = document.createElement("dialog");
-  el.innerHTML = `<form><h2>${label}</h2>${fields}<div class="row"><button type="button" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div></form>`;
+  el.innerHTML = `<form><h2>${label}</h2>${fields}<div class="row"><button type="button" data-cancel>${cancel}</button><button class="primary" type="submit">${save}</button></div></form>`;
   document.body.append(el);
   el.querySelector("[data-cancel]").onclick = () => el.close();
   el.addEventListener("close", () => el.remove(), {once:true});

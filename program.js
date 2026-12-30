@@ -15,15 +15,15 @@ const program = Object.fromEntries([
     ["incline-reverse-fly", "Croci inverse con manubri su panca inclinata", 3, "8–10", 120, "90 sec–2 min", "Appoggia il petto alla panca. Lascia partire i manubri sotto le spalle e apri le braccia verso l’esterno."],
     ["preacher-curl", "Preacher curl con bilanciere EZ", 3, "8–10", 90]
   ]],
-  ["legs-a", "Gambe A", "Lower body", "#9683ff", [
+  ["legs-a", "Legs A", "Lower body", "#9683ff", [
     ["back-squat", "Squat con bilanciere", 3, "6–8", 180, "2–3 min"],
     ["romanian-deadlift", "Stacco rumeno", 3, "6–10", 180, "2–3 min"],
     ["bulgarian-split-squat", "Affondi bulgari", 2, "8–10 per lato", 120],
     ["hip-abductor", "Abductor machine", 2, "10–15", 90],
     ["calf-machine", "Calf machine", 3, "8–12", 90]
   ]],
-  ["legs-b", "Gambe B", "Lower body", "#f087ab", [
-    ["leg-press", "Pressa 45°", 3, "6–10", 180, "2–3 min"],
+  ["legs-b", "Legs B", "Lower body", "#f087ab", [
+    ["horizontal-leg-press", "Pressa orizzontale", 3, "6–10", 180, "2–3 min"],
     ["seated-leg-curl", "Leg curl seduto", 3, "8–12", 120],
     ["leg-extension", "Leg extension", 3, "8–12", 120, "90 sec–2 min"],
     ["hip-adductor", "Adductor machine", 2, "10–15", 90],
@@ -44,8 +44,8 @@ const program = Object.fromEntries([
     ({id, name, sets, reps, rest, restLabel, technique}))
 }]));
 
-const programWeek = ["push", "pull", "legs-a", null, "legs-b", "upper", null];
+const programWeek = ["push", "legs-a", "pull", null, "legs-b", "upper", null];
 
 const exercisePosePairs = new Set(
-  ["decline-crunch", "chest-supported-tbar", "machine-lateral-raise", ...Object.values(program).flatMap(routine => routine.exercises.map(exercise => exercise.id))]
+  ["decline-crunch", "chest-supported-tbar", "machine-lateral-raise", "leg-press", ...Object.values(program).flatMap(routine => routine.exercises.map(exercise => exercise.id))]
 );
